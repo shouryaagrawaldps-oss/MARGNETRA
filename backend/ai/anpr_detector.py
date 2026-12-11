@@ -18,6 +18,11 @@ class ANPRDetector:
 
     def __init__(self):
 
+        if not HAS_ANPR_DEPS:
+            raise RuntimeError(
+                "ANPR dependencies (ultralytics, torch, easyocr) are not installed"
+            )
+
         # =================================================
         # Model path
         # =================================================
@@ -26,7 +31,7 @@ class ANPRDetector:
 
         model_path = (
             PROJECT_ROOT
-            / "Backend"
+            / "backend"
             / "models"
             / "anpr"
             / "anpr.pt"

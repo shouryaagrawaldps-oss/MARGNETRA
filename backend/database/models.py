@@ -1,7 +1,7 @@
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, Float, DateTime, Text, ForeignKey
 from sqlalchemy.orm import relationship
-from Backend.database.connection import Base
+from backend.database.connection import Base
 
 
 class Vehicle(Base):

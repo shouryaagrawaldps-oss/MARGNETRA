@@ -1,7 +1,7 @@
 import cv2
 from pathlib import Path
 
-from Backend.ai.vehicle_detector import VehicleDetector
+from backend.ai.vehicle_detector import VehicleDetector
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]

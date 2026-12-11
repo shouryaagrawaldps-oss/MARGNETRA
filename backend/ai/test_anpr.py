@@ -2,7 +2,7 @@ import cv2
 from pathlib import Path
 from collections import Counter
 
-from Backend.ai.anpr_detector import ANPRDetector
+from backend.ai.anpr_detector import ANPRDetector
 
 
 # --------------------------------------------------

@@ -19,6 +19,21 @@ except Exception:
     ANPRDetector = None
 
 
+def _init_detector(name: str, detector_cls):
+    """Initialize a detector, returning None with a warning if weights or deps are missing."""
+    if detector_cls is None:
+        print(f"[AI Pipeline] {name} disabled (module unavailable)")
+        return None
+    try:
+        return detector_cls()
+    except FileNotFoundError as exc:
+        print(f"[AI Pipeline] {name} disabled (weights missing: {exc})")
+        return None
+    except Exception as exc:
+        print(f"[AI Pipeline] {name} disabled ({exc})")
+        return None
+
+
 class TransportAIPipeline:
 
     def __init__(self):
@@ -27,13 +42,23 @@ class TransportAIPipeline:
         print("Initializing Transport AI Pipeline")
         print("=" * 60)
 
-        self.vehicle_detector = VehicleDetector() if VehicleDetector else None
-        self.pothole_detector = PotholeDetector() if PotholeDetector else None
-        self.road_damage_detector = RoadDamageDetector() if RoadDamageDetector else None
-        self.anpr_detector = ANPRDetector() if ANPRDetector else None
+        self.vehicle_detector = _init_detector("VehicleDetector", VehicleDetector)
+        self.pothole_detector = _init_detector("PotholeDetector", PotholeDetector)
+        self.road_damage_detector = _init_detector("RoadDamageDetector", RoadDamageDetector)
+        self.anpr_detector = _init_detector("ANPRDetector", ANPRDetector)
 
+        active = [
+            name
+            for name, det in [
+                ("vehicle", self.vehicle_detector),
+                ("pothole", self.pothole_detector),
+                ("road_damage", self.road_damage_detector),
+                ("anpr", self.anpr_detector),
+            ]
+            if det is not None
+        ]
         print("=" * 60)
-        print("All AI models loaded successfully")
+        print(f"AI Pipeline ready (active detectors: {active or 'none'})")
         print("=" * 60)
 
     def process_frame(self, frame, frame_number):

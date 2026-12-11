@@ -1,4 +1,5 @@
 from pathlib import Path
+import torch
 from ultralytics import YOLO
 
 
@@ -6,19 +7,20 @@ class RoadDamageDetector:
 
     def __init__(self):
 
-        model_path = (
-            Path(__file__).resolve().parents[2]
-            / "models"
-            / "road_damage"
-            / "Other type of road damages.pt"
-        )
+        project_root = Path(__file__).resolve().parents[2]
+        candidates = [
+            project_root / "backend" / "models" / "road_damage" / "Other type of road damages.pt",
+            project_root / "models" / "road_damage" / "Other type of road damages.pt",
+        ]
+        model_path = next((p for p in candidates if p.exists()), candidates[0])
 
         if not model_path.exists():
             raise FileNotFoundError(
                 f"Road damage model not found: {model_path}"
             )
 
-        print(f"Loading road damage model: {model_path}")
+        self.device = 0 if torch.cuda.is_available() else "cpu"
+        print(f"Loading road damage model: {model_path} (device={self.device})")
 
         self.model = YOLO(str(model_path))
 
@@ -26,7 +28,7 @@ class RoadDamageDetector:
 
         results = self.model.predict(
             source=frame,
-            device=0,
+            device=self.device,
             verbose=False
         )
 

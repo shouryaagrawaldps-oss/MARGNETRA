@@ -6,10 +6,10 @@ import time
 import json
 from typing import Optional, Dict, Any
 
-from Backend.ai.pipeline import TransportAIPipeline
-from Backend.database.connection import SessionLocal
-from Backend.database import crud
-from Backend.services.association_service import associate_plate_to_vehicle
+from backend.ai.pipeline import TransportAIPipeline
+from backend.database.connection import SessionLocal
+from backend.database import crud
+from backend.services.association_service import associate_plate_to_vehicle
 
 
 # =====================================================
@@ -17,8 +17,8 @@ from Backend.services.association_service import associate_plate_to_vehicle
 # =====================================================
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-UPLOAD_DIR = PROJECT_ROOT / "Backend" / "uploads"
-OUTPUT_DIR = PROJECT_ROOT / "Backend" / "outputs"
+UPLOAD_DIR = PROJECT_ROOT / "backend" / "uploads"
+OUTPUT_DIR = PROJECT_ROOT / "backend" / "outputs"
 TEMP_DIR = OUTPUT_DIR / "temp"
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -221,7 +221,7 @@ def execute_video_processing(
             frame_count += 1
 
             # Run AI pipeline
-            results = pipeline.process_frame(frame, frame_count)
+            results = pipeline.process_frame(frame, frame_count) if pipeline is not None else {}
             vehicles = results.get("vehicles", [])
             potholes = results.get("potholes", [])
             road_damage = results.get("road_damage", [])

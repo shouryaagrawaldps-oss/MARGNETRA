@@ -11,7 +11,8 @@ import {
   Send, 
   Clock,
   Search,
-  Radio
+  Radio,
+  X
 } from 'lucide-react';
 
 export const AlertsPage: React.FC = () => {
@@ -19,6 +20,7 @@ export const AlertsPage: React.FC = () => {
   const [severityFilter, setSeverityFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('active');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [dispatchNotice, setDispatchNotice] = useState<string | null>(null);
 
   useEffect(() => {
     getAlerts().then(data => setAlerts(data));
@@ -32,8 +34,9 @@ export const AlertsPage: React.FC = () => {
 
   const handleDispatch = (id: string) => {
     updateAlertStatus(id, 'acknowledged').then(updated => {
-      alert(`[COMMAND CENTER BROADCAST]: Police patrol dispatch unit assigned to incident ${id}. Alert state updated.`);
       setAlerts(prev => prev.map(a => a.id === id ? updated : a));
+      setDispatchNotice(`Command Center Broadcast: Police patrol dispatch unit assigned to incident ${id}.`);
+      setTimeout(() => setDispatchNotice(null), 5000);
     });
   };
 
@@ -80,6 +83,23 @@ export const AlertsPage: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* Dispatch Confirmation Banner */}
+      {dispatchNotice && (
+        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-xs font-mono flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Radio className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{dispatchNotice}</span>
+          </div>
+          <button
+            onClick={() => setDispatchNotice(null)}
+            className="text-emerald-300 hover:text-white p-1 rounded"
+            aria-label="Dismiss dispatch notice"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Toolbar Search & Status Tabs */}
       <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 glass-panel flex flex-wrap items-center justify-between gap-3">

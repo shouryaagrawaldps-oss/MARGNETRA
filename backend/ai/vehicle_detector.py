@@ -1,31 +1,43 @@
 from pathlib import Path
 
+import torch
 from ultralytics import YOLO
+
+
+DEFAULT_VEHICLE_MODEL = "yolov8n.pt"
+
+
+def _resolve_vehicle_model() -> Path:
+    """Return custom vehicle.pt if present, otherwise a local/auto-downloaded yolov8n.pt path."""
+    project_root = Path(__file__).resolve().parents[2]
+    candidates = [
+        project_root / "backend" / "models" / "vehicle" / "vehicle.pt",
+        project_root / "models" / "vehicle" / "vehicle.pt",
+    ]
+    for path in candidates:
+        if path.exists():
+            return path
+
+    fallback_path = project_root / "backend" / "models" / "vehicle" / DEFAULT_VEHICLE_MODEL
+    fallback_path.parent.mkdir(parents=True, exist_ok=True)
+    if not fallback_path.exists():
+        print(
+            f"[VehicleDetector] Custom vehicle.pt not found; "
+            f"auto-downloading fallback model {DEFAULT_VEHICLE_MODEL} to {fallback_path}"
+        )
+    return fallback_path
 
 
 class VehicleDetector:
 
     def __init__(self):
 
-        model_path = (
-            Path(__file__).resolve().parents[2]
-            / "models"
-            / "vehicle"
-            / "vehicle.pt"
-        )
+        model_path = _resolve_vehicle_model()
+        self.device = 0 if torch.cuda.is_available() else "cpu"
 
-        if not model_path.exists():
-            raise FileNotFoundError(
-                f"Vehicle model not found:\n{model_path}"
-            )
+        print(f"Loading vehicle model: {model_path} (device={self.device})")
 
-        print(
-            f"Loading vehicle model: {model_path}"
-        )
-
-        self.model = YOLO(
-            str(model_path)
-        )
+        self.model = YOLO(str(model_path))
 
     def detect(self, frame):
 
@@ -33,7 +45,7 @@ class VehicleDetector:
             source=frame,
             persist=True,
             tracker="bytetrack.yaml",
-            device=0,
+            device=self.device,
             conf=0.25,
             verbose=False
         )

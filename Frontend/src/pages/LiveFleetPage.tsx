@@ -152,11 +152,13 @@ export const LiveFleetPage: React.FC = () => {
   const [feedMode, setFeedMode] = useState<'fleet' | 'ip_camera' | 'video_upload'>('fleet');
 
   // IP Camera Form State
-  const [inputIp, setInputIp] = useState<string>('');
-  const [inputProtocol, setInputProtocol] = useState<'RTSP' | 'HTTP/MJPEG' | 'WebRTC' | 'ONVIF'>('RTSP');
+  const [inputIp, setInputIp] = useState<string>('192.168.1.2:4747');
+  const [inputProtocol, setInputProtocol] = useState<'RTSP' | 'HTTP/MJPEG' | 'WebRTC' | 'ONVIF'>('HTTP/MJPEG');
   const [cameraPosition, setCameraPosition] = useState<string>('Front Dashcam');
   const [isIpConnected, setIsIpConnected] = useState<boolean>(false);
   const [ipConnectMsg, setIpConnectMsg] = useState<string>('');
+  const [activeStreamUrl, setActiveStreamUrl] = useState<string>('');
+  const [streamError, setStreamError] = useState<string>('');
 
   // Video Upload & Player State
   const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
@@ -180,14 +182,26 @@ export const LiveFleetPage: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const normalizeStreamUrl = (raw: string, protocol: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('://')) return trimmed;
+    if (protocol === 'RTSP') return `rtsp://${trimmed}`;
+    const hasPath = trimmed.includes('/');
+    return hasPath ? `http://${trimmed}` : `http://${trimmed}/video`;
+  };
+
   // Handle IP Connection Submit
   const handleConnectIp = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputIp.trim()) return;
 
+    const normalizedUrl = normalizeStreamUrl(inputIp, inputProtocol);
+    setActiveStreamUrl(normalizedUrl);
+    setStreamError('');
     setIsIpConnected(true);
     setFeedMode('ip_camera');
-    setIpConnectMsg(`Connected to ${inputProtocol} stream at ${inputIp}`);
+    setIpConnectMsg(`Connected to ${inputProtocol} stream at ${normalizedUrl}`);
     
     // Update selected bus IP
     setSelectedBus(prev => ({
@@ -367,7 +381,7 @@ export const LiveFleetPage: React.FC = () => {
 
         <form onSubmit={handleConnectIp} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           {/* Section 1: IP Input */}
-          <div className="md:col-span-8 space-y-1">
+          <div className="md:col-span-6 space-y-1">
             <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
               <Server className="w-3.5 h-3.5 text-[#1b365d]" />
               CAMERA IP ADDRESS / STREAM URL
@@ -377,7 +391,7 @@ export const LiveFleetPage: React.FC = () => {
                 type="text"
                 value={inputIp}
                 onChange={(e) => setInputIp(e.target.value)}
-                placeholder="e.g. 192.168.1.142:554/live"
+                placeholder="e.g. 192.168.1.2:4747 or http://192.168.1.2:4747/video"
                 className="w-full bg-slate-50 border-2 border-slate-300 focus:border-[#1b365d] focus:bg-white rounded-lg px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1b365d]/20 transition-all"
               />
               <LinkIcon className="w-4 h-4 text-[#1b365d] absolute right-3.5 top-3 pointer-events-none" />
@@ -385,7 +399,7 @@ export const LiveFleetPage: React.FC = () => {
           </div>
 
           {/* Section 2: Camera Position */}
-          <div className="md:col-span-4 space-y-1">
+          <div className="md:col-span-3 space-y-1">
             <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
               CAMERA VIEW
             </label>
@@ -400,7 +414,23 @@ export const LiveFleetPage: React.FC = () => {
               <option value="Cabin Interior">Cabin Interior</option>
             </select>
           </div>
+
+          {/* Section 3: Connect Button */}
+          <div className="md:col-span-3">
+            <button
+              type="submit"
+              className="w-full bg-[#1b365d] hover:bg-[#152a4a] text-white font-bold text-xs uppercase tracking-wider px-4 py-3 rounded-lg transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <Wifi className="w-4 h-4 text-cyan-300" />
+              Connect Live Stream
+            </button>
+          </div>
         </form>
+        {isIpConnected && ipConnectMsg && (
+          <p className="text-xs font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
+            {ipConnectMsg}
+          </p>
+        )}
       </div>
 
       {/* CCTV FOOTAGE / VIDEO UPLOAD SECTION & PLAYER AREA */}
@@ -545,6 +575,37 @@ export const LiveFleetPage: React.FC = () => {
                     <Upload className="w-4 h-4" />
                     Browse Video Files
                   </button>
+                </div>
+              </div>
+            ) : feedMode === 'ip_camera' && activeStreamUrl ? (
+              /* Live DroidCam / HTTP-MJPEG Stream View */
+              <div className="relative rounded-lg overflow-hidden bg-slate-950 aspect-[16/9] flex items-center justify-center shadow-inner">
+                {streamError ? (
+                  <div className="text-center p-6 space-y-2">
+                    <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
+                    <h4 className="font-bold text-slate-100 text-sm">Unable to load camera stream</h4>
+                    <p className="text-xs text-slate-400 font-mono max-w-md">{streamError}</p>
+                  </div>
+                ) : (
+                  <img
+                    key={`${activeStreamUrl}-${showAiOverlay}`}
+                    src={
+                      showAiOverlay
+                        ? `http://127.0.0.1:8000/api/ai/live-stream?url=${encodeURIComponent(activeStreamUrl)}`
+                        : activeStreamUrl
+                    }
+                    alt="Live DroidCam Stream"
+                    onError={() =>
+                      setStreamError(
+                        `Could not connect to ${activeStreamUrl}. Ensure DroidCam is open on the same Wi-Fi.`
+                      )
+                    }
+                    className="w-full h-full object-contain"
+                  />
+                )}
+                <div className="absolute top-3 left-3 bg-slate-900/90 text-white px-3 py-1 rounded-md text-xs font-mono border border-slate-700 flex items-center gap-2 shadow-md">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                  <span>{showAiOverlay ? 'LIVE AI STREAM' : 'DIRECT DROIDCAM'}</span>
                 </div>
               </div>
             ) : (

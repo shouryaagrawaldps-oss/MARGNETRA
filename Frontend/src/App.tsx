@@ -9,6 +9,7 @@ import { RoadConditionsPage } from './pages/RoadConditionsPage';
 import { VehiclesPage } from './pages/VehiclesPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
 
 // Protected Route Guard (Requires mock authentication)
@@ -54,6 +55,7 @@ export function App() {
           <Route path="vehicles" element={<VehiclesPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
 
           {/* Compatibility redirects for legacy routes */}
           <Route path="live-monitoring" element={<Navigate to="/live-fleet" replace />} />

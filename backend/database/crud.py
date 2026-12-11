@@ -3,7 +3,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 
-from Backend.database.models import Vehicle, PlateDetection, RoadIncident, ProcessingJob
+from backend.database.models import Vehicle, PlateDetection, RoadIncident, ProcessingJob
 
 
 # =====================================================

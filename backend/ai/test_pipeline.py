@@ -1,7 +1,7 @@
 import cv2
 from pathlib import Path
 
-from Backend.ai.pipeline import TransportAIPipeline
+from backend.ai.pipeline import TransportAIPipeline
 
 
 # ==================================================

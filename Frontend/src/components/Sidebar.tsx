@@ -9,6 +9,7 @@ import {
   Car, 
   BarChart3, 
   FileText,
+  Settings,
   Globe
 } from 'lucide-react';
 
@@ -25,6 +26,7 @@ export const Sidebar: React.FC<SidebarProps> = () => {
     { name: 'Vehicles', path: '/vehicles', icon: Car },
     { name: 'Analytics', path: '/analytics', icon: BarChart3 },
     { name: 'Reports', path: '/reports', icon: FileText },
+    { name: 'Settings', path: '/settings', icon: Settings },
   ];
 
   return (

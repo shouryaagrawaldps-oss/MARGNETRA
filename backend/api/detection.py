@@ -1,5 +1,6 @@
-from fastapi import APIRouter, BackgroundTasks, UploadFile, File, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, UploadFile, File, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, StreamingResponse
+import cv2
 from pathlib import Path
 import uuid
 import shutil
@@ -11,29 +12,21 @@ except Exception:
     Session = Any
 
 try:
-    from Backend.database.connection import get_db, SessionLocal
-    from Backend.database import crud
-    from Backend.database.models import ProcessingJob
+    from backend.database.connection import get_db, SessionLocal
+    from backend.database import crud
+    from backend.database.models import ProcessingJob
 except ModuleNotFoundError:
-    try:
-        from backend.database.connection import get_db, SessionLocal
-        from backend.database import crud
-        from backend.database.models import ProcessingJob
-    except ModuleNotFoundError:
-        from database.connection import get_db, SessionLocal
-        from database import crud
-        from database.models import ProcessingJob
+    from database.connection import get_db, SessionLocal
+    from database import crud
+    from database.models import ProcessingJob
 
 try:
-    from Backend.ai.pipeline import TransportAIPipeline
+    from backend.ai.pipeline import TransportAIPipeline
 except ModuleNotFoundError:
-    try:
-        from backend.ai.pipeline import TransportAIPipeline
-    except ModuleNotFoundError:
-        from ai.pipeline import TransportAIPipeline
+    from ai.pipeline import TransportAIPipeline
 
 try:
-    from Backend.services.processing_service import (
+    from backend.services.processing_service import (
         execute_video_processing,
         OUTPUT_DIR,
         UPLOAD_DIR,
@@ -41,20 +34,11 @@ try:
         FFPROBE_PATH
     )
 except ModuleNotFoundError:
-    try:
-        from backend.services.processing_service import (
-            execute_video_processing,
-            OUTPUT_DIR,
-            UPLOAD_DIR,
-            FFMPEG_PATH,
-            FFPROBE_PATH
-        )
-    except ModuleNotFoundError:
-        OUTPUT_DIR = Path(__file__).resolve().parent.parent / "outputs"
-        UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
-        FFMPEG_PATH = "ffmpeg"
-        FFPROBE_PATH = "ffprobe"
-        execute_video_processing = None
+    OUTPUT_DIR = Path(__file__).resolve().parent.parent / "outputs"
+    UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
+    FFMPEG_PATH = "ffmpeg"
+    FFPROBE_PATH = "ffprobe"
+    execute_video_processing = None
 
 router = APIRouter(
     prefix="/api/detection",
@@ -67,8 +51,8 @@ router = APIRouter(
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-UPLOAD_DIR = PROJECT_ROOT / "Backend" / "uploads"
-OUTPUT_DIR = PROJECT_ROOT / "Backend" / "outputs"
+UPLOAD_DIR = PROJECT_ROOT / "backend" / "uploads"
+OUTPUT_DIR = PROJECT_ROOT / "backend" / "outputs"
 TEMP_DIR = OUTPUT_DIR / "temp"
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -326,3 +310,94 @@ async def ai_process_video_sync(
 async def ai_serve_video(filename: str):
     """Alias for serving video files under /api/ai/video/{filename}."""
     return await serve_video(filename)
+
+
+def _normalize_stream_url(raw_url: str) -> str:
+    """Normalize a DroidCam / IP camera address into a full stream URL."""
+    url = raw_url.strip()
+    if not url:
+        return ""
+    if "://" not in url:
+        url = f"http://{url}"
+    # If only host:port was provided (no path), default to DroidCam /video
+    scheme_end = url.find("://") + 3
+    if "/" not in url[scheme_end:]:
+        url = f"{url}/video"
+    return url
+
+
+def _draw_live_annotations(frame, results: Dict[str, Any]):
+    """Draw lightweight bounding boxes for any active detector results."""
+    for v in results.get("vehicles", []):
+        bbox = v.get("bbox")
+        if bbox and len(bbox) == 4:
+            x1, y1, x2, y2 = map(int, bbox)
+            label = f"{v.get('class', 'vehicle')} #{v.get('track_id', '')}".strip()
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 2)
+            cv2.putText(frame, label, (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 2)
+
+    for p in results.get("potholes", []):
+        bbox = p.get("bbox")
+        if bbox and len(bbox) == 4:
+            x1, y1, x2, y2 = map(int, bbox)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 140, 255), 2)
+            cv2.putText(frame, "Pothole", (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 140, 255), 2)
+
+    for r in results.get("road_damage", []):
+        bbox = r.get("bbox")
+        if bbox and len(bbox) == 4:
+            x1, y1, x2, y2 = map(int, bbox)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255), 2)
+            cv2.putText(frame, r.get("class", "Road Damage"), (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
+
+    return frame
+
+
+@ai_router.get("/live-stream")
+def ai_live_stream(url: str = Query(..., description="DroidCam or IP camera URL (e.g. 192.168.1.2:4747)")):
+    """Proxy an HTTP/MJPEG or RTSP camera stream through OpenCV + TransportAIPipeline as MJPEG."""
+    stream_url = _normalize_stream_url(url)
+    if not stream_url:
+        raise HTTPException(status_code=400, detail="Stream URL is required")
+
+    cap = cv2.VideoCapture(stream_url)
+    if not cap.isOpened():
+        cap.release()
+        raise HTTPException(status_code=502, detail=f"Could not open camera stream: {stream_url}")
+
+    active_pipeline = get_pipeline()
+
+    def frame_generator():
+        frame_number = 0
+        try:
+            while True:
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                frame_number += 1
+                if active_pipeline is not None and (
+                    active_pipeline.vehicle_detector
+                    or active_pipeline.pothole_detector
+                    or active_pipeline.road_damage_detector
+                    or active_pipeline.anpr_detector
+                ):
+                    try:
+                        results = active_pipeline.process_frame(frame, frame_number)
+                        frame = _draw_live_annotations(frame, results)
+                    except Exception:
+                        pass
+
+                ok_enc, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                if not ok_enc:
+                    continue
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + encoded.tobytes() + b"\r\n"
+                )
+        finally:
+            cap.release()
+
+    return StreamingResponse(
+        frame_generator(),
+        media_type="multipart/x-mixed-replace; boundary=frame"
+    )

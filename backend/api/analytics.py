@@ -4,9 +4,10 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta
 import random
 
-from Backend.database.connection import get_db
-from Backend.database import crud
-from Backend.database.models import Vehicle, PlateDetection, RoadIncident
+from backend.database.connection import get_db
+from backend.database import crud
+from backend.database.models import Vehicle, PlateDetection, RoadIncident
+from backend.services.gemini_service import analyze_incident_with_gemini
 
 router = APIRouter(tags=["Analytics & ITMS"])
 
@@ -241,6 +242,26 @@ def update_alert(alert_id: str, body: Dict[str, Any]):
         "status": body.get("status", "resolved"),
         "updated": True
     }
+
+
+@router.post("/incidents/analyze")
+@router.post("/api/incidents/analyze")
+def analyze_incident(body: Dict[str, Any], db: Session = Depends(get_db)):
+    """Analyze a road/traffic incident using Gemini AI (with heuristic fallback when no API key is set)."""
+    incident_data = dict(body)
+    incident_id = body.get("incident_id")
+    if incident_id is not None and db is not None:
+        inc = db.query(RoadIncident).filter(RoadIncident.id == incident_id).first()
+        if inc is not None:
+            incident_data.setdefault("incident_type", inc.incident_type)
+            incident_data.setdefault("class_name", inc.class_name)
+            incident_data.setdefault("confidence", inc.confidence)
+            incident_data.setdefault(
+                "timestamp",
+                inc.timestamp.strftime("%Y-%m-%d %H:%M:%S") if inc.timestamp else "",
+            )
+
+    return analyze_incident_with_gemini(incident_data)
 
 
 # =====================================================
